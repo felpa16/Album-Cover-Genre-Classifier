@@ -65,5 +65,5 @@ Most model folders also include trained weights (`.pth`).
 The notebooks were written for Google Colab with a GPU, and their saved outputs can be read directly on GitHub. The main dependencies are PyTorch, torchvision, scikit-learn, pandas, matplotlib and seaborn.
 
 - **`ResNet-HF-Dataset/`** is the easiest to rerun, since it loads its data from Hugging Face.
-- **The other notebooks** download our dataset from Roboflow, which requires access to the project's workspace. The cover images are not included in this repository.
+- **The other notebooks** download our dataset from Roboflow, which requires access to the project's workspace and your own API key in place of `YOUR_ROBOFLOW_API_KEY`. The cover images are not included in this repository.
 - **The Python scripts** contain absolute paths that need to be changed to your own.
