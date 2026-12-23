@@ -1,0 +1,170 @@
+\documentclass[conference]{IEEEtran}
+\newcommand{\figword}{Figure}\newcommand{\tabword}{Table}
+\input{preamble}
+\begin{document}
+\title{Detecting an Album's Musical Genre\\from Its Cover}
+\author{\IEEEauthorblockN{Olivia Browne Corbacho}\IEEEauthorblockA{\textit{Universidad de San Andrés}\\Buenos Aires, Argentina\\ocorbacho@udesa.edu.ar}
+\and\IEEEauthorblockN{Felipe Laffaye}\IEEEauthorblockA{\textit{Universidad de San Andrés}\\Buenos Aires, Argentina\\flaffaye@udesa.edu.ar}}
+\maketitle
+\begin{abstract}
+The goal of this work is to detect the musical genre of an album from its cover. We worked with a dataset of our own and approached the problem with different convolutional neural networks, some of them trained from scratch and others with pre-trained weights. We concluded that the correlation between an album's cover and its genre is weak.
+\end{abstract}
+
+\section{Introduction}
+The aim of this work is to find out to what extent the genre of a music album can be inferred from its cover. To approach the problem, we built a dataset of approximately 6000 samples from 16 different musical genres.
+
+We worked mainly with convolutional neural network models and the \textit{Transfer Learning} methodology. This technique consists of reusing the weights and knowledge of a model already trained for another task, replacing its last layer, and then training either just that layer or the whole model for our task.
+
+\section{Dataset}
+As in any supervised learning problem, the first challenge was to obtain and clean a dataset. We first looked for public datasets containing album covers and their genres, but did not find any. So we decided to build our own.
+
+\subsection{Creating and cleaning the dataset}
+To build a dataset, we wrote a \textit{Python} script that sends HTTP requests to a website called \href{https://www.albumoftheyear.org/}{Album Of The Year} and obtains the cover and genre of one album with each request. In this way, we managed to extract approximately 6500 labeled samples.
+
+Once the samples had been extracted, we ran into a problem. On Album Of The Year, each album is assigned a subgenre, not a genre. Subgenres are more specific and there are many more of them. Specifically, there were 354 different subgenres among the 6500 albums extracted. Treating each of them as a class is not viable, since there would not be enough samples in each class to train a competent model. Moreover, many of these subgenres are extremely similar to one another musically, and it is not our intention to be able to tell them apart when they are almost interchangeable.
+
+For these reasons, we decided to group these 354 subgenres into 16 genres that are clearly distinguishable from one another. To do so, we analyzed the list of subgenres and manually assigned a genre to each one. The exact grouping we made can be found in \href{https://docs.google.com/document/d/1yF7grNzBf30yE9Vnkupd1nldZ-BvVPIH2ai5_RFHoac/edit?usp=sharing}{this document}. We also discarded some subgenres because they did not fit into any particular genre or because they were not musical subgenres (for example, there was an album whose subgenre was stand-up comedy). After this step, 5969 samples remained.
+
+The image below illustrates the 16 classes we formed and one album cover from each.
+\fig[0.8]{classes_en}{Example covers for each class}{f:classes}
+
+\subsection{Handling class imbalance}
+Once the dataset had been built and relabeled, we faced another problem: there was a strong class imbalance. The class distribution of the dataset is shown below.
+\fig[0.8]{dist_original_en}{Original distribution of the dataset}{f:orig}
+
+The first thing we notice is that class 2, Alternative Rock, is the most represented genre in the dataset. It has more than twice as many samples as the second most represented class. It is also evident that classes 10 and 16 have considerably fewer samples than the rest. The number of samples in the remaining classes ranges between 150 and 650.
+
+It was therefore necessary to implement different rebalancing techniques. If we did not, our models would be biased in favor of the genres with more samples, and would tend not to predict the genres with less representation in the dataset.
+
+As a first measure, we decided to remove classes 10 and 16 from the analysis, since they had 51 and 26 samples respectively. We considered that, with so little information about these two genres, their presence could be detrimental to the training and performance of the models.
+
+It was then decided to work with \textit{undersampling} to make the distribution more even. With this in mind, two proposals were developed to mitigate the effect of class imbalance. The first idea is to set a maximum number of samples per class, and the second adds to this an \textit{oversampling} of the training set to ensure that all the classes have exactly the same number of samples.
+
+The first version of the dataset was modified so that there are at most 500 samples per class, while still allowing some classes to have less data. The distribution of this version was as follows.
+\fig[0.8]{dist_500_en}{Distribution with a limit of 500 samples}{f:500}
+
+This version was split into train, validation, and test sets representing $70\%$, $15\%$, and $15\%$ of the dataset, respectively.
+
+As additional processing, \textit{Data Augmentation} was applied to this version of the dataset in order to improve model performance. The validation and test sets were left unchanged, but the training set was expanded with new, altered versions of the images. The images were flipped horizontally and vertically, rotated $90^\circ$ clockwise and counterclockwise, and given \textit{cutouts} of $20\%$ of the image with three blocks. As a result of all these alterations, the training set has around $9600$ samples and thus represents $88\%$ of the total data.
+
+The second version of the dataset was modified to limit it to a maximum of 300 samples in order to further reduce the disparity between classes. \textit{Oversampling} was also performed at this stage. To ensure that there was no \textit{data leakage}, the \textit{oversampling} had to be done after splitting the data. The dataset was divided into training, validation, and test sets representing $70\%$, $15\%$, and $15\%$ respectively. After the split, the largest classes had 210 samples in the training set ($70\%$ of 300). Finally, existing training samples from the classes with fewer than 210 were randomly copied so that these classes would also reach 210. After this, the distribution of the training set was uniform.
+\begin{figure}[!htbp]\centering
+\begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth]{dist_300_en}\caption{Distribution with undersampling to 300 samples}\label{f:300}\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth]{dist_oversampled_en}\caption{Distribution of the training set with oversampling}\label{f:over}\end{minipage}
+\end{figure}
+
+The work was carried out mainly with the first version of the dataset, while the second was used as part of the analysis of the EfficientNet model. The Roboflow platform was used to manage these different versions. We decided to use mainly the first version of the dataset because the second one limited the number of samples per class too much. The first set introduces more bias, since its distribution is not uniform, but there are more samples; that is, more information with which to feed a model.
+
+In any case, we believe that if we had had more time to analyze the models, it would have been worthwhile to analyze all of them with both versions of the dataset to see which gave better performance.
+
+\section{Model development and results}
+Having done all of the above, we moved on to training Deep Learning models.
+
+\subsection{Transfer Learning}
+The first solution we proposed was to do transfer learning with a ResNet50. We replaced its last dense layer so that it would have a 14-dimensional output, and then trained the parameters of that last layer while keeping the rest of the network's parameters constant. Additionally, we implemented a variant of ResNet50 to which we added and trained a multihead self-attention layer. The idea behind self-attention is that the model can determine which parts of the input are most relevant and focus more on them.
+
+For both models we used a learning rate of $0.001$ and the ADAM optimizer. We trained for up to 10 epochs, using the \textit{early stopping} technique.
+
+The second solution we proposed was to do transfer learning with an EfficientNet B0. Again we replaced the last layer so that its output would be 14-dimensional, but in this case we did not freeze any layers: starting from the weights pre-trained on ImageNet, we trained the whole network (\textit{fine-tuning}). For this model we decided to use a scheduler to adjust the learning rate, with an initial value of $0.001$, and we also used the ADAM optimizer. The limit was 10 epochs, with an early stopping patience of 3 epochs, and training stopped after the sixth.
+
+With both models, we observed that accuracy on the training set rose as the epochs went by, while accuracy on the validation set remained relatively constant. In particular, with EfficientNet we obtained an accuracy of $0.96$ on the training set and $0.18$ on the validation set. With ResNet, $0.49$ on training and $0.15$ on validation.
+
+This is a symptom of \textit{overfitting}. The networks were fitting the training dataset very well, but then did not generalize well. The evolution of accuracy and cross-entropy during EfficientNet training is shown below.
+\fig[1]{curves_effnet}{Evolution of accuracy and cross-entropy during EfficientNet training}{f:eff}
+
+To tackle the overfitting problem, we decided to try a network with fewer parameters. The idea behind this is not to give the model excess expressiveness, so that it does not overfit the training data.
+
+\subsection{CNN}
+As a simpler model, we built a 3-layer convolutional network followed by a dense layer at the end. The first convolutional layer has 32 channels, the second 64, and the third 128, all with $3\times3$ filters, ReLU activation, and dimensionality reduction through MaxPooling. The extracted features are flattened and passed to a dense layer with 512 neurons. The \textit{Softmax} function is applied to the output layer.
+
+We expected that, during training, the model's accuracy on the training set would be lower than that of the other, more expressive models, but that it would increase on the validation set. In other words, that this simpler model would generalize better. However, this is not what happened.
+
+Although the model's accuracy did go down on the training set, it also went down on the validation set. In particular, we obtained an accuracy of $0.22$ on the training set and $0.10$ on the validation set. This indicates that the behavior of our more capable models was not simply a matter of overfitting; rather, the networks were really unable to find a clear correlation between the input images and the genre of the albums.
+
+It is important to mention that although our models do not have a high capacity to correctly classify the genre of the albums, they are better than a random classifier. There are 14 classes. So, without any information, we would say that an album has a probability of $1/14=0.0714$ of belonging to each genre. This random model would therefore have an accuracy of $1/14$. With EfficientNet we obtained an accuracy of $0.18$ on the validation set. This means that the model is finding some correlation, however small. Some information about the album's genre, even if not much, is contained in its cover.
+
+Seeing that the implemented models were not performing at their best, we decided to try giving the networks a new resource: adding a multihead self-attention layer. We therefore implemented a ResNet50 with attention. The motivation behind adding self-attention is that the model can give more weight to certain parts of the input images and focus on them. Although this implementation achieved marginally better results than the traditional ResNet50, the correlation it finds between album covers and their genres is still relatively weak. The accuracy of this model was $0.16$ on the validation set.
+
+\subsection{Results and comparisons}
+Below are some performance metrics for the developed models on the test set. In all the tables, precision, recall, and F1 are averages over the classes, weighted by the number of samples in each one.
+\begin{table}[!htbp]\centering
+\begin{tabular}{lccc}\toprule
+\textbf{Metrics}&\textbf{ResNet50 with SA}&\textbf{EfficientNet B0}&\textbf{CNN}\\\midrule
+Accuracy&0.16&0.15&0.11\\Precision&0.17&0.15&0.08\\Recall&0.16&0.15&0.11\\F1&0.16&0.15&0.07\\\bottomrule
+\end{tabular}\vspace{5pt}\caption{Performance metrics}\end{table}
+
+The confusion matrices of the models were as follows.
+\fig[0.86]{cm_resnet_sa}{Confusion matrix of ResNet with Self-Attention}{f:cmsa}
+\fig[0.86]{cm_effnet}{Confusion matrix of EfficientNet}{f:cmeff}
+\fig[0.86]{cm_cnn}{Confusion matrix of the CNN}{f:cmcnn}
+
+It is evident that the models do not generalize properly, since the confusion matrices are far from diagonal. Both ResNet and EfficientNet predict a few classes too often: mainly 12, 9, and 2 for ResNet, and 1, 2, and 9 for EfficientNet. For the CNN, we can see that it classifies most of the samples ($83\%$) as class 1, 5, or 12. This behavior is strange, since it would be expected from training on a dataset heavily imbalanced in favor of class 5, the one it predicts most. This is not the case for our dataset. Class 5 does not even have the maximum of 500 samples set by the \textit{undersampling}. The only explanation we can think of for this behavior is that it may be a product of the CNN model's low expressiveness.
+
+\section{Changes to the dataset and new results}
+\subsection{EfficientNet with a balanced dataset}
+As mentioned in the \textit{Dataset} section, EfficientNet was also trained on a dataset with \textit{oversampling} so that there would be a uniform distribution of samples per class.
+
+This was done in order to analyze whether the model's performance would improve when the class imbalance was completely eliminated. But this analysis has a cost: fewer samples per class; that is, less information for the network.
+
+That said, the results did not reflect any improvement in the model's predictive ability, as can be seen in the following plot.
+\fig[1]{curves_effnet_bal}{Evolution of accuracy and cross-entropy during EfficientNet training with a balanced dataset.}{f:effbal}
+
+The model was still unable to generalize. Accuracy at this stage was $0.99$ on training and $0.17$ on validation.
+
+The metrics on the test set were as follows.
+\begin{table}[!htbp]\centering
+\begin{tabular}{lcccc}\toprule
+\textbf{Metric}&\textbf{Accuracy}&\textbf{Precision}&\textbf{Recall}&\textbf{F1-Score}\\\midrule
+\textbf{Value}&0.13&0.14&0.13&0.13\\\bottomrule
+\end{tabular}\vspace{5pt}\caption{Summary of EfficientNet metrics with a balanced dataset.}\end{table}
+
+Below is the confusion matrix of EfficientNet with the uniformly distributed dataset.
+\fig[0.86]{cm_effnet_bal}{Confusion matrix for EfficientNet on a balanced dataset.}{f:cmbal}
+
+To keep looking for a correlation between the cover and the genre of the albums, we decided to use \textit{data augmentation} in order to enhance the predictive ability of the models.
+
+\subsection{EfficientNet B0 and ResNet50 with Data Augmentation}
+The idea behind using \textit{data augmentation} was to increase the diversity of the training set without having to collect new data. The previous models were able to memorize the classes of the data they were trained on, but failed when faced with new data. For this reason we considered that having more samples could help performance. Data augmentation is especially useful in problems where the amount of data is limited or not sufficiently representative of the variability needed for classification.
+
+For the EfficientNet model the overfitting persisted, giving an accuracy of $0.96$ on the training set and $0.16$ on the validation set. In the case of ResNet50, there was no overfitting: its accuracy on both sets was $0.14$. However, this model was trained very little. In each epoch we updated its last layer with a single random mini-batch of 32 images instead of going through the whole training set, and the early stopping criterion halted training after 12 epochs. In total, it received only 12 updates, so its results are not directly comparable to those of EfficientNet.
+
+The performance metrics for both models and their confusion matrices are shown below.
+\begin{table}[!htbp]\centering
+\begin{tabular}{lcccc}\toprule
+\textbf{Metric}&\textbf{Accuracy}&\textbf{Precision}&\textbf{Recall}&\textbf{F1-Score}\\\midrule
+\textbf{EfficientNet}&0.16&0.18&0.16&0.17\\\textbf{ResNet}&0.14&0.14&0.14&0.09\\\bottomrule
+\end{tabular}\vspace{5pt}\caption{Summary of EfficientNet and ResNet metrics with data augmentation.}\end{table}
+\fig[0.86]{cm_resnet_aug}{Confusion matrix for ResNet with Data Augmentation.}{f:cmra}
+\fig[0.86]{cm_effnet_aug}{Confusion matrix for EfficientNet with Data Augmentation.}{f:cmea}
+
+\subsection{ResNet50 with a new dataset}
+We identified another possible reason why the models are not finding much correlation between album covers and their genres: perhaps even more samples were needed. Perhaps the space formed by album covers and their genres is a very complex one, and characterizing it required more information (more samples) than we were providing to the models.
+
+We found a \href{https://huggingface.co/datasets/eong/20k-Album-Covers-within-20-Genres/viewer}{Hugging Face dataset} with 20 thousand images for 20 different musical genres and decided to try training one of our models on it. The genres covered were: Blues, Classical, Country, DeathMetal, DoomMetal, DrumNBass, Electronic, Folk, Grime, HeavyMetal, HipHop, Jazz, LoFi, Pop, Psychodelic, Punk, Reggae, Rock, Soul, Techno.
+
+It is important to clarify that we had not found this dataset when we began the work; had we found it earlier, it would not have been necessary to build a dataset manually, and we would have used this data from the start.
+
+We trained ResNet50 on this new dataset, with one mini-batch of 32 images per epoch as in the previous section, and the results we obtained were even worse. Accuracy was $0.11$ on the validation set and $0.10$ on the test set; with 20 classes, a random classifier would obtain $0.05$. In addition, the model classified $40\%$ of the test samples as class 9 (HeavyMetal). Training stopped after 16 epochs, so the model saw at most 512 of the 16000 training images. This experiment therefore does not allow us to conclude whether having more samples improves performance.
+
+The metrics and confusion matrix for this model are shown below.
+\begin{table}[!htbp]\centering
+\begin{tabular}{lcccc}\toprule
+\textbf{Metric}&\textbf{Accuracy}&\textbf{Precision}&\textbf{Recall}&\textbf{F1-Score}\\\midrule
+\textbf{Value}&0.10&0.12&0.10&0.08\\\bottomrule
+\end{tabular}\vspace{5pt}\caption{Summary of ResNet50 metrics on the new dataset.}\end{table}
+\fig[0.86]{cm_resnet_hf}{Confusion matrix for ResNet on a new dataset.}{f:cmhf}
+
+\section{Conclusion and future work}
+In conclusion, we have tried to find a correlation between an album's cover and its genre in several ways. However, none of them has shown a strong correlation between these variables. It is true that covers do give us some information about genre, since we got some models to infer the genre better than a random model. But given that their accuracy was at most $0.18$ on the validation set and $0.16$ on the test set, we can state that, at least with our data and with the series of models based on convolutional networks that we tried, the correlation between these two variables is weak.
+
+If we wanted to continue working on this topic in the future, we could start by training ResNet50 on the complete training sets, both with data augmentation and with the 20 thousand image dataset. We could also try building a dataset even larger than the ones we used. It is possible that the space we want to characterize requires far more samples than we were using.
+
+\section{Bibliography}
+\begin{itemize}
+\item Ditiria, L. \href{https://www.youtube.com/watch?v=-N-NBerVBrQ}{Adding Self-Attention to a Convolutional Neural Network! PyTorch Deep Learning Tutorial}. YouTube. Video.
+\item Lee, N., Baraldi, R. (2017). Predicting musical genre from album cover art. Department of Applied Mathematics, University of Washington.
+\item Li, J., Sun, D., Cai, T. (2019). Genre classification via album cover. Department of Computer Science, Stanford University.
+\item Method Matters Blog. (2020). \href{https://methodmatters.github.io/deep-learning-image-recognition-album-covers/}{Deep learning for image recognition: Classifying the musical genre of album covers (Metal vs. Rap)}. Method Matters Blog.
+\item Wallstedt, S. B. (2024). Art to Genre through Deep Learning: A comparative analysis of ResNet and EfficientNet for album cover image-based music classification (Master's degree project, Information Systems). DiVA Portal.
+\end{itemize}
+\end{document}

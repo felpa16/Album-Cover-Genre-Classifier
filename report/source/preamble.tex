@@ -1,0 +1,10 @@
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figs/}}
+\newcommand{\fig}[4][0.92]{\begin{figure}[!htbp]\centering\includegraphics[width=#1\linewidth]{#2}\caption{#3}\label{#4}\end{figure}}
+\AtBeginDocument{\renewcommand{\figurename}{\figword}\renewcommand{\tablename}{\tabword}}
